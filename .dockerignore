@@ -1,0 +1,11 @@
+.venv/
+.chroma/
+runtime/
+__pycache__/
+*.py[cod]
+.git/
+.github/
+docs/
+tests/
+SOUTENANCE.md
+.pytest_cache/
