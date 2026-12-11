@@ -1,0 +1,106 @@
+\documentclass[11pt,a4paper]{article}
+\input{entete.tex}
+\title{Compte rendu\\Monitor d'incidents}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+
+\noindent
+Application locale de traitement d'une panne informatique.
+Six agents observent, décident, agissent et vérifient.
+L'écran s'appelle \textbf{Monitor d'incidents}.
+
+\section{Problème, périmètre et architecture}
+
+Un opérateur reçoit en même temps des erreurs de site, un processeur trop haut
+ou une série de mots de passe refusés. Le projet ne répare pas le système
+Windows : il réunit les preuves, écrit une cause en français, attend un accord
+si le risque est élevé, puis dépose des fichiers que l'on peut rouvrir.
+
+Le parcours d'un clic sur \textbf{Lancer l'investigation} est fixe.
+Le graphe LangGraph enchaîne \code{investigate}, \code{diagnose},
+\code{execute_action} et \code{verify}.
+Si les fichiers ne confirment pas le travail, on revient observer,
+au plus trois fois.
+Quatre scénarios filtrent les preuves affichées : serveur web lent,
+attaque SSH, saturation CPU / mémoire, incident combiné.
+
+\section{Choix techniques}
+
+LangGraph tient la boucle et la pause. Un script unique aurait mélangé
+l'affichage et la décision. Le graphe sépare les deux, et le bouton
+Approuver reprend exactement le même état.
+
+Ollama (\code{qwen2.5:7b}) rédige la cause quand il répond.
+Sinon un repli local écrit les mêmes phrases. Les deux chemins passent
+par le même contrôle : chaque preuve encore ouverte a une action,
+même si le modèle oublie une phrase. C'est ce qui aligne la saturation
+CPU / mémoire sur l'incident combiné.
+
+Les actions ne lancent pas \code{systemctl} ni \code{iptables}.
+Ces commandes changeraient la machine. Le choix retenu écrit dans
+\code{runtime/}, et la vérification relit ces fichiers.
+Les archives publiques ne sont pas modifiées.
+
+La recherche de tickets utilise des vecteurs locaux (\code{hash}),
+sans téléchargement. Un modèle de langue pour les vecteurs aurait été
+plus fin, et inutile pour des fiches qui ne contiennent que des codes.
+
+\section{Résultats mesurés}
+
+Le critère de l'agent est visible : la carte \textbf{Résolu} passe à
+\code{oui} seulement si les fichiers ouverts correspondent aux preuves.
+Apache actif, adresse bloquée s'il y a une attaque, processeur relu
+au plus à 85\,\% (le fichier écrit culmine à 84,2\,\%).
+Les tests couvrent ce critère, le refus humain, et le cas où le plan
+oublie la phrase sur le processeur.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}lXX@{}}
+\toprule
+Mesure & Modèle & Classe majoritaire \\
+\midrule
+F1 macro, test (3\,738) & 0,668 & 0,388 \\
+Accuracy, test & 0,681 & 0,634 \\
+F1 macro, validation & 0,662 & 0,388 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+La cible est \code{made_sla} sur 24\,918 incidents clos,
+découpés 70\,\% / 15\,\% / 15\,\% (17\,442, 3\,738, 3\,738).
+L'écart utile est le F1 : 0,668 contre 0,388, soit 0,280 de plus
+que répondre toujours « délai tenu ».
+Ce score est affiché sous \textbf{Modèle entraîné}, sous les courbes.
+Il ne rédige pas la cause du bloc Diagnostic.
+
+\section{Limites}
+
+Les journaux publics ne contiennent pas toutes les phrases du scénario :
+des extraits courts ajoutent l'erreur 500, le manque de mémoire et la panique.
+Le CSV ServiceNow est déjà anonymisé : 24\,918 lignes, 11 colonnes, des codes.
+L'écran en charge 80 pour la recherche.
+Sans Ollama, le texte vient du repli, pas du modèle.
+Trois passages maximum : au-delà, l'écran reste sur \code{non}.
+
+Pistes, dans l'ordre : déposer le dépôt avec les commits de chacun,
+lancer \code{docker compose up --build} sur une machine vierge,
+puis faire relire les pull requests par un autre membre.
+
+\section{Forme et lancement}
+
+Une commande, depuis \code{it_incident_agent} :
+
+\begin{center}
+\code{docker compose up --build}
+\end{center}
+
+\noindent
+Puis \code{http://localhost:8501}.
+Sans Docker : \code{pip install -r requirements.txt} puis
+\code{streamlit run app.py}.
+Les versions du fichier \code{requirements.txt} sont figées.
+Les tests partent avec \code{python -m unittest discover -s tests -v}.
+
+\end{document}

@@ -1,0 +1,2 @@
+[Sun Dec 04 04:47:44 2005] [error] server reached MaxClients, HTTP/1.1" 500 Internal Server Error
+[Sun Dec 04 04:48:01 2005] [error] upstream timed out, HTTP/1.1" 503 Service Unavailable

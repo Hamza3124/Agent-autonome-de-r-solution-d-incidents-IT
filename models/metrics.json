@@ -1,0 +1,48 @@
+{
+  "algorithm": "LogisticRegression + OneHotEncoder",
+  "target": "made_sla (respecté / non respecté)",
+  "features": [
+    "category",
+    "subcategory",
+    "u_symptom",
+    "impact",
+    "urgency",
+    "priority",
+    "contact_type"
+  ],
+  "split": {
+    "train": 0.7,
+    "validation": 0.15,
+    "test": 0.15
+  },
+  "counts": {
+    "incidents": 24918,
+    "train": 17442,
+    "validation": 3738,
+    "test": 3738
+  },
+  "class_balance": {
+    "respecté": 15803,
+    "non respecté": 9115
+  },
+  "baseline_most_frequent": {
+    "validation": {
+      "accuracy": 0.6343,
+      "f1_macro": 0.3881
+    },
+    "test": {
+      "accuracy": 0.634,
+      "f1_macro": 0.388
+    }
+  },
+  "model": {
+    "validation": {
+      "accuracy": 0.6739,
+      "f1_macro": 0.6619
+    },
+    "test": {
+      "accuracy": 0.6806,
+      "f1_macro": 0.6682
+    }
+  }
+}

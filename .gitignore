@@ -1,0 +1,16 @@
+.chroma/
+runtime/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.env
+.DS_Store
+Thumbs.db
+docs/*.aux
+docs/*.log
+docs/*.out
+docs/*.nav
+docs/*.snm
+docs/*.toc

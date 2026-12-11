@@ -1,0 +1,213 @@
+\documentclass[11pt,aspectratio=169]{beamer}
+
+\usetheme{Madrid}
+\usecolortheme{seahorse}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\AtBeginDocument{\shorthandoff{:;!?}}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+
+\title{Agent autonome de résolution d'incidents IT}
+\subtitle{Une application qui aide à traiter une panne}
+\author{Hamza Essamoudi \and Ghita El Hajjouji \and Salma Ouahman}
+\institute{Développement et déploiement d'applications intelligentes}
+\date{}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Le problème}
+  Une personne qui surveille les serveurs reçoit trois alertes en même temps.
+  \begin{itemize}
+    \item Le site Apache renvoie des erreurs.
+    \item Le processeur dépasse 85\,\%.
+    \item Beaucoup de connexions SSH échouent.
+  \end{itemize}
+  \vspace{0.5em}
+  Tout lire à la main prend du temps.\\[0.4em]
+  L'application lit les trois alertes. Elle cherche des pannes déjà vues.
+  Elle propose une cause et un plan. Si le danger est grand, elle attend un oui.
+\end{frame}
+
+\begin{frame}{Quel type de projet}
+  Plusieurs petits programmes travaillent l'un après l'autre.
+  Chacun a un seul travail. On les appelle des agents.
+  \vspace{0.5em}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Ce que l'application utilise}
+      \begin{itemize}
+        \item Un modèle qui écrit du texte
+        \item Des tableaux
+        \item Des courbes dans le temps
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Dans le code}
+      \begin{itemize}
+        \item 6 agents, reliés par LangGraph
+        \item Le modèle \code{qwen2.5:7b}
+        \item Il tourne en local avec Ollama
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \vspace{0.5em}
+  Si Ollama est éteint, l'application répond quand même, avec des règles fixes.
+  L'écran écrit alors \code{repli local}.
+\end{frame}
+
+\begin{frame}{Comment ça avance}
+  \begin{center}
+  \begin{tikzpicture}[
+      box/.style={draw, rounded corners=2pt, align=center,
+                  minimum width=2.7cm, minimum height=1.15cm, font=\small,
+                  fill=structure!8},
+      arr/.style={-{Stealth[length=2mm]}, thick}
+    ]
+    \node[box] (o) {\textbf{Observer}\\\code{investigate}};
+    \node[box, right=0.45cm of o] (d) {\textbf{Décider}\\\code{diagnose}};
+    \node[box, right=0.45cm of d] (a) {\textbf{Agir}\\\code{execute_action}};
+    \node[box, right=0.45cm of a] (v) {\textbf{Contrôler}\\\code{verify}};
+    \draw[arr] (o) -- (d);
+    \draw[arr] (d) -- (a);
+    \draw[arr] (a) -- (v);
+  \end{tikzpicture}
+  \end{center}
+  \vspace{0.5em}
+  \begin{itemize}
+    \item S'il manque encore une preuve, on revient au début.
+    \item On s'arrête après 3 tours.
+    \item Si le risque est \code{HIGH}, l'écran attend un clic sur Approuver ou Rejeter.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Les quatre étapes}
+  \small
+  \begin{tabular}{@{}llp{6.8cm}@{}}
+    \toprule
+    Étape & Nom dans le code & En clair \\
+    \midrule
+    Observer & \code{investigate} & Lire les journaux, le processeur et les échecs SSH. \\
+    Décider & \code{diagnose} & Écrire la cause et le plan, avec d'anciens tickets. \\
+    Agir & \code{execute_action} & Après le oui, écrire des fichiers dans \code{runtime/}. \\
+    Contrôler & \code{verify} & Rouvrir ces fichiers pour voir si le travail est fait. \\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{D'où viennent les preuves}
+  Trois fichiers publics. Ensemble, ils font 4,71\,Mo.
+  \vspace{0.4em}
+  \small
+  \begin{tabular}{@{}lp{4.2cm}p{5.2cm}@{}}
+    \toprule
+    Fichier & Taille & À quoi il sert \\
+    \midrule
+    Loghub & 2\,000 lignes Linux,\newline 2\,000 lignes Apache & Erreurs du site, pannes, échecs de connexion. \\
+    NAB & 17 courbes,\newline 67\,740 points & Processeur, disque, réseau. Le seuil du processeur est 85\,\%. \\
+    ServiceNow & 24\,918 pannes,\newline 11 colonnes & Retrouver des pannes proches, et entraîner le modèle de délai. \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.5em}
+  Le tableau ServiceNow est déjà sans noms. On lit des codes, comme \code{Symptom 491}.
+  Il n'y a ni nom ni e-mail.
+\end{frame}
+
+\begin{frame}{Deux questions, deux outils}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{La panne d'aujourd'hui}
+      \begin{itemize}
+        \item Les agents et le modèle \code{qwen2.5:7b}
+        \item Ils cherchent d'anciens tickets dans Chroma
+        \item Ils écrivent la cause et le plan à l'écran
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Le délai des anciennes pannes}
+      \begin{itemize}
+        \item Un modèle entraîné sur le tableau
+        \item Question : le délai a-t-il été tenu ?
+        \item Il n'écrit pas la cause du jour
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \vspace{0.7em}
+  Les anciens tickets sont des codes, par exemple \code{Symptom 470}.
+  Le fichier ne contient pas un mode d'emploi.
+\end{frame}
+
+\begin{frame}{Le modèle entraîné}
+  On garde 24\,918 pannes déjà fermées.
+  70\,\% servent à apprendre, 15\,\% à vérifier, 15\,\% au test final.
+  Le test compte 3\,738 pannes.
+  \vspace{0.55em}
+  \begin{tabular}{@{}lcc@{}}
+    \toprule
+    & F1 & Bonnes réponses \\
+    \midrule
+    Notre modèle & \textbf{0,668} & \textbf{0,681} \\
+    Toujours la réponse la plus fréquente & 0,388 & 0,634 \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.55em}
+  Le F1 dit si le modèle reconnaît les deux cas : délai tenu, et délai manqué.
+  Il voit seulement ce qu'on sait à l'ouverture : catégorie, symptôme, gravité, urgence, priorité, moyen de contact.
+\end{frame}
+
+\begin{frame}{Ce qui est écrit sur ce PC}
+  Après le clic sur Approuver, l'application crée de vrais fichiers
+  dans le dossier \code{runtime/}.
+  \vspace{0.35em}
+  \small
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    Fichier & Ce qu'on y lit \\
+    \midrule
+    \code{logs/apache_status.txt} & Apache est marqué actif \\
+    \code{security/blocklist.txt} & l'adresse \code{150.183.249.110} \\
+    \code{metrics/cpu_after.csv} & processeur au maximum 84,2\,\% \\
+    \code{metrics/memory_after.csv} & la courbe mémoire corrigée \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.45em}
+  Les trois fichiers d'origine restent tels quels.\\
+  On ne redémarre rien sur Windows. La preuve est le dossier \code{runtime/}.
+\end{frame}
+
+\begin{frame}{Ce que montre l'écran}
+  On lance le scénario \textbf{Incident combiné}.
+  Le modèle Ollama est allumé. L'accord automatique est éteint.
+  \begin{itemize}
+    \item On lit le risque \code{HIGH}, le tour 1 sur 3, et qui a écrit le diagnostic.
+    \item On lit la cause, le plan, trois anciens tickets, et la phrase sur le délai.
+    \item On ouvre les preuves, puis on clique sur \textbf{Approuver l'action}.
+    \item Les courbes Avant et Après s'affichent.
+          Après vient du fichier \code{cpu_after.csv}.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Ce qu'il faut garder en tête}
+  \begin{itemize}
+    \item Les journaux n'ont pas de bonne réponse écrite pour la cause.
+          Le F1 parle seulement du délai, parce que le fichier dit oui ou non.
+    \item La recherche d'anciens tickets ramène des codes, comme \code{Symptom 470}.
+    \item Le travail fait est dans \code{runtime/}.
+          Aucun service Windows n'est redémarré.
+    \item La boucle s'arrête au bout de 3 tours.
+  \end{itemize}
+\end{frame}
+
+\end{document}
