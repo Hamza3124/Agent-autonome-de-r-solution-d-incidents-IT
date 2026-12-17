@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 from src.state import IncidentState
-from src.utils.log_parser import scan_all_logs, summarize_events
+from src.utils.log_parser import apache_dirs, linux_dirs, scan_all_logs, summarize_events
+
+MISSING_LOGS = "Fichiers de logs absents : aucun journal Linux ou Apache n'a pu être lu."
 
 
 def collect_log_findings(state: IncidentState) -> IncidentState:
     """Relit Linux et Apache et remplace ``logs_findings``."""
+    if not linux_dirs() and not apache_dirs():
+        return IncidentState(logs_findings=[MISSING_LOGS])
     events = scan_all_logs()
     service_events = [
         event

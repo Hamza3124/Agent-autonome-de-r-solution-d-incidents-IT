@@ -76,9 +76,13 @@ def _dominant_ip(state: IncidentState) -> str:
     return "218.188.2.4"
 
 
+def _missing_only(findings: list[str]) -> bool:
+    return bool(findings) and all("absents" in line.lower() for line in findings)
+
+
 def _needs_logs(state: IncidentState) -> bool:
     findings = state.get("logs_findings") or []
-    if not findings:
+    if not findings or _missing_only(findings):
         return False
     blob = " ".join(findings).lower()
     return "aucune erreur" not in blob
@@ -86,7 +90,7 @@ def _needs_logs(state: IncidentState) -> bool:
 
 def _needs_metrics(state: IncidentState) -> bool:
     findings = state.get("metrics_findings") or []
-    if not findings:
+    if not findings or _missing_only(findings):
         return False
     blob = " ".join(findings).lower()
     return "aucune série" not in blob
@@ -94,7 +98,7 @@ def _needs_metrics(state: IncidentState) -> bool:
 
 def _needs_security(state: IncidentState) -> bool:
     findings = state.get("security_findings") or []
-    if not findings:
+    if not findings or _missing_only(findings):
         return False
     blob = " ".join(findings).lower()
     return "aucun échec" not in blob

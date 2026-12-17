@@ -12,7 +12,9 @@ from collections import Counter
 from pathlib import Path
 
 from src.state import IncidentState
-from src.utils.log_parser import category_label, scan_linux_logs
+from src.utils.log_parser import category_label, linux_dirs, scan_linux_logs
+
+MISSING_SECURITY = "Fichiers de logs absents : les échecs SSH n'ont pas pu être lus."
 
 _HOST = re.compile(r"rhost=([^\s]+)", re.IGNORECASE)
 _IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
@@ -21,6 +23,8 @@ _BRUTE_FORCE_MIN = 5
 
 def collect_security_findings(state: IncidentState) -> IncidentState:
     """Agrège Failed password / authentication failure et les IP dominantes."""
+    if not linux_dirs():
+        return IncidentState(security_findings=[MISSING_SECURITY])
     events = [
         event
         for event in scan_linux_logs()

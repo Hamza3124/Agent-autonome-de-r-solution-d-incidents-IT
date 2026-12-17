@@ -1,0 +1,155 @@
+{
+  "test": 3738,
+  "erreurs": 1194,
+  "f1_macro": 0.6682,
+  "faux_delai_tenu": 457,
+  "faux_delai_manque": 737,
+  "classes": {
+    "respecté": 15803,
+    "non respecté": 9115
+  },
+  "symptomes_dans_les_deux_classes": 233,
+  "erreurs_sur_symptome_partage": 1183,
+  "categories_en_erreur": [
+    {
+      "valeur": "Category 53",
+      "erreurs": 170
+    },
+    {
+      "valeur": "Category 26",
+      "erreurs": 161
+    },
+    {
+      "valeur": "Category 46",
+      "erreurs": 156
+    },
+    {
+      "valeur": "Category 9",
+      "erreurs": 83
+    },
+    {
+      "valeur": "Category 23",
+      "erreurs": 63
+    }
+  ],
+  "symptomes_en_erreur": [
+    {
+      "valeur": "Symptom 491",
+      "erreurs": 445
+    },
+    {
+      "valeur": "?",
+      "erreurs": 343
+    },
+    {
+      "valeur": "Symptom 4",
+      "erreurs": 27
+    },
+    {
+      "valeur": "Symptom 387",
+      "erreurs": 26
+    },
+    {
+      "valeur": "Symptom 571",
+      "erreurs": 21
+    }
+  ],
+  "priorites_en_erreur": [
+    {
+      "valeur": "3 - Moderate",
+      "erreurs": 1173
+    },
+    {
+      "valeur": "4 - Low",
+      "erreurs": 20
+    },
+    {
+      "valeur": "2 - High",
+      "erreurs": 1
+    }
+  ],
+  "exemples_faux_delai_tenu": [
+    {
+      "number": "INC0009658",
+      "category": "Category 26",
+      "u_symptom": "?",
+      "priority": "3 - Moderate",
+      "reel": "non respecté",
+      "predit": "respecté"
+    },
+    {
+      "number": "INC0019599",
+      "category": "Category 53",
+      "u_symptom": "Symptom 491",
+      "priority": "3 - Moderate",
+      "reel": "non respecté",
+      "predit": "respecté"
+    },
+    {
+      "number": "INC0006186",
+      "category": "Category 26",
+      "u_symptom": "Symptom 491",
+      "priority": "3 - Moderate",
+      "reel": "non respecté",
+      "predit": "respecté"
+    },
+    {
+      "number": "INC0025960",
+      "category": "Category 9",
+      "u_symptom": "Symptom 491",
+      "priority": "3 - Moderate",
+      "reel": "non respecté",
+      "predit": "respecté"
+    },
+    {
+      "number": "INC0005402",
+      "category": "Category 51",
+      "u_symptom": "Symptom 592",
+      "priority": "3 - Moderate",
+      "reel": "non respecté",
+      "predit": "respecté"
+    }
+  ],
+  "exemples_faux_delai_manque": [
+    {
+      "number": "INC0025293",
+      "category": "Category 24",
+      "u_symptom": "Symptom 491",
+      "priority": "3 - Moderate",
+      "reel": "respecté",
+      "predit": "non respecté"
+    },
+    {
+      "number": "INC0027460",
+      "category": "Category 61",
+      "u_symptom": "Symptom 491",
+      "priority": "3 - Moderate",
+      "reel": "respecté",
+      "predit": "non respecté"
+    },
+    {
+      "number": "INC0000712",
+      "category": "Category 32",
+      "u_symptom": "Symptom 4",
+      "priority": "3 - Moderate",
+      "reel": "respecté",
+      "predit": "non respecté"
+    },
+    {
+      "number": "INC0029438",
+      "category": "Category 23",
+      "u_symptom": "?",
+      "priority": "3 - Moderate",
+      "reel": "respecté",
+      "predit": "non respecté"
+    },
+    {
+      "number": "INC0010462",
+      "category": "Category 37",
+      "u_symptom": "Symptom 491",
+      "priority": "3 - Moderate",
+      "reel": "respecté",
+      "predit": "non respecté"
+    }
+  ]
+}

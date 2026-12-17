@@ -86,7 +86,10 @@ def _load_series(path: Path) -> list[tuple[str, float]]:
 
 def analyze_series(path: Path, cpu_threshold: float = CPU_THRESHOLD) -> list[MetricAnomaly]:
     """Détecte seuil CPU, pic statistique ou dérive type fuite mémoire."""
-    points = _load_series(path)
+    try:
+        points = _load_series(path)
+    except OSError:
+        return []
     if len(points) < 5:
         return []
 

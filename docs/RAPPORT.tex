@@ -1,106 +1,526 @@
 \documentclass[11pt,a4paper]{article}
 \input{entete.tex}
-\title{Compte rendu\\Monitor d'incidents}
+\usepackage{tikz}
+\usepackage{graphicx}
+\usepackage{float}
+\usetikzlibrary{arrows.meta,positioning}
+\graphicspath{{figures/}}
+\title{Rapport technique\\Monitor d'incidents}
 \author{}
 \date{}
 \begin{document}
 \maketitle
 
 \noindent
-Application locale de traitement d'une panne informatique.
-Six agents observent, décident, agissent et vérifient.
-L'écran s'appelle \textbf{Monitor d'incidents}.
+Ce rapport décrit l'application livrée : le problème, le parcours, les choix
+techniques, les écrans, les résultats mesurés et les limites.
+Le compte rendu court, limité à 6 pages, reste dans \code{COMPTE\_RENDU.pdf}.
+Les chiffres viennent des fichiers du projet et des lancements faits sur
+l'écran. Aucun score de la semaine~2 n'a été archivé : la progression L2--L3
+n'est pas chiffrée.
+Les captures montrent l'écran réel, pas une maquette.
 
-\section{Problème, périmètre et architecture}
+\tableofcontents
+\vspace{0.4em}
 
-Un opérateur reçoit en même temps des erreurs de site, un processeur trop haut
-ou une série de mots de passe refusés. Le projet ne répare pas le système
-Windows : il réunit les preuves, écrit une cause en français, attend un accord
-si le risque est élevé, puis dépose des fichiers que l'on peut rouvrir.
+\section{Problème}
 
-Le parcours d'un clic sur \textbf{Lancer l'investigation} est fixe.
-Le graphe LangGraph enchaîne \code{investigate}, \code{diagnose},
-\code{execute_action} et \code{verify}.
-Si les fichiers ne confirment pas le travail, on revient observer,
-au plus trois fois.
-Quatre scénarios filtrent les preuves affichées : serveur web lent,
-attaque SSH, saturation CPU / mémoire, incident combiné.
+Une panne informatique arrive rarement seule. Le site répond mal, le
+processeur reste haut, et des mots de passe SSH sont refusés au même moment.
+L'opérateur doit lire trois familles de preuves, décider d'une cause, agir,
+puis vérifier que l'incident est vraiment fini.
+
+Deux erreurs coûtent cher. Agir trop tôt, sans regarder le risque.
+Déclarer l'incident résolu alors qu'une preuve est encore ouverte.
+
+Le projet automatise ce parcours. Il ne remplace pas l'opérateur quand le
+risque est élevé : il s'arrête et demande un accord.
+
+\section{Périmètre}
+
+Le MVP livré fait le parcours complet sur ce PC.
+
+\begin{enumerate}
+  \item Lire les journaux, les métriques et les traces SSH du scénario choisi.
+  \item Chercher jusqu'à trois tickets ServiceNow proches.
+  \item Écrire une cause en français, un plan, un risque, et dire si un accord est requis.
+  \item Après accord, écrire l'effet de l'action dans \code{runtime/}.
+  \item Relire ces fichiers. Résolu seulement si chaque preuve encore ouverte a son fichier.
+\end{enumerate}
+
+La machine Windows n'est pas réparée. \code{systemctl} et \code{iptables}
+ne sont pas lancés. Les archives publiques ne sont pas modifiées.
+
+La fiche de cadrage validée reste la référence. L'écart déjà visible est ce
+périmètre simulé. Avenant validé par l'enseignant : emplacement réservé.
+Date, nom, et phrase d'accord, à reporter ici après validation.
+
+Le groupe compte trois étudiants. Le composant ajouté au parcours d'incident
+est le modèle de délai ServiceNow. Il estime si un ancien ticket a respecté
+son SLA. Il ne rédige pas la cause de la panne en cours.
+
+\section{Données}
+
+Le jeu utilisé tient en 4,71 Mo.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Source & Ce que le code lit \\
+\midrule
+Loghub, Linux & \code{Linux\_2k.log}, 2\,000 lignes. Échecs SSH et alertes. \\
+Loghub, Apache & \code{Apache\_2k.log}, 2\,000 lignes. Erreurs Apache, dont mod\_jk. \\
+Extraits courts & \code{data/samples/}. HTTP 500, HTTP 503, manque de mémoire, panique. \\
+NAB & 17 séries CloudWatch, 67\,740 points. Pic CPU observé : 99,9\,\%. \\
+ServiceNow UCI & 24\,918 incidents clos, 11 colonnes, codes anonymisés. \\
+\bottomrule
+\end{tabularx}
+\caption{Données lues par l'application. Le fichier ServiceNow a été réduit
+aux incidents clos et aux colonnes utilisées par le code.}
+\end{table}
+
+Les colonnes ServiceNow conservées sont le numéro, l'état, la catégorie,
+la sous-catégorie, le symptôme, l'impact, l'urgence, la priorité, le contact,
+\code{made\_sla} et le code de clôture. Un symptôme vaut par exemple
+\code{Symptom 72}. Un code de clôture vaut par exemple \code{code 5}.
+La recherche rapproche ces fiches. Elle ne reconstruit pas un texte absent
+du fichier.
+
+Si un dossier de journaux ou de métriques manque, l'agent l'écrit dans les
+preuves. Il n'invente pas une panne. Un fichier de métriques illisible est ignoré.
+
+\section{Architecture}
+
+Six agents se partagent le travail. Chacun a une carte sur l'écran.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Agent & Rôle \\
+\midrule
+Logs & Lit Linux et Apache. Retient 500, 503, manque de mémoire, panique, alerte. \\
+Système & Lit les séries. Signale un CPU au-dessus de 85\,\%, une dérive mémoire, un pic. \\
+Sécurité & Compte les échecs SSH et l'adresse la plus fréquente. \\
+Diagnostic & Joint les tickets proches, puis écrit cause, plan, risque et besoin d'accord. \\
+Action & Attend l'accord si le risque est \code{HIGH}, puis écrit \code{runtime/}. \\
+Vérification & Relit les fichiers. Résolu seulement si chaque famille ouverte est couverte. \\
+\bottomrule
+\end{tabularx}
+\caption{Les six agents. L'écran les montre dans cet ordre de lecture,
+trois cartes par ligne.}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, align=center, inner sep=5pt, font=\small},
+  arr/.style={-{Stealth}, thick}
+]
+  \node[box] (ecran) {Écran\\Lancer};
+  \node[box, right=0.45cm of ecran] (obs) {Observer\\trois agents};
+  \node[box, right=0.45cm of obs] (dec) {Décider\\diagnostic};
+  \node[box, below=0.65cm of dec] (agir) {Agir\\accord si HIGH};
+  \node[box, left=0.45cm of agir] (verif) {Vérifier\\runtime/};
+  \draw[arr] (ecran) -- (obs);
+  \draw[arr] (obs) -- (dec);
+  \draw[arr] (dec) -- (agir);
+  \draw[arr] (agir) -- (verif);
+  \draw[arr] (verif.north) -- ++(0,0.28) -| node[pos=0.25, above, font=\scriptsize] {non résolu, moins de 3 tours} (obs.south);
+\end{tikzpicture}
+\caption{Boucle OODA. Le graphe revient observer tant que les fichiers
+ne confirment pas le travail, au plus trois fois.}
+\end{figure}
+
+Le graphe LangGraph a quatre nœuds : \code{investigate}, \code{diagnose},
+\code{execute\_action}, \code{verify}. Le compteur avance au début de
+l'observation. Au premier passage, \code{runtime/} est vidé.
+La vérification renvoie vers l'observation si l'incident n'est pas résolu
+et si le compteur est encore inférieur à 3.
+
+Quatre scénarios filtrent les preuves.
+
+\begin{itemize}
+  \item Serveur web lent : journaux et métriques. La sécurité est forcée à « aucun échec ».
+  \item Attaque SSH : sécurité seulement.
+  \item Saturation CPU / mémoire : métriques seulement.
+  \item Incident combiné : les trois familles.
+\end{itemize}
+
+\section{Écran, avant le lancement}
+
+La barre latérale choisit le scénario. Deux interrupteurs restent séparés :
+le diagnostic par Ollama, et l'accord automatique. Le texte sous le bouton
+dit la règle réelle : la validation humaine est requise dès que le risque
+est \code{HIGH}, quel que soit le scénario. Après accord, les actions
+simulées sont écrites dans \code{runtime/}. Aucune commande
+\code{systemctl} ou \code{iptables} n'est exécutée.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{rapport-accueil.png}
+\caption{Écran au repos. Les six agents sont en attente. Les courbes montrent
+le CPU observé, pic 99,9\,\%, et la mémoire d'exemple, de 40 à 96.
+La courbe Après n'existe pas encore, parce qu'aucun fichier de
+\code{runtime/} n'a été écrit.}
+\end{figure}
+
+Le haut de l'écran suit quatre étapes : Investigation, Diagnostic, Action,
+Vérifié. Tant que rien n'est lancé, elles restent en attente.
+En bas, le bloc \textbf{Modèle entraîné} est déjà visible. Il est séparé
+du diagnostic de la panne en cours.
+
+\section{Parcours d'une requête}
+
+Un clic sur \textbf{Lancer l'investigation} fixe le scénario, les vecteurs
+locaux, 80 fiches indexées, et la pause humaine. Puis le graphe tourne.
+
+\begin{enumerate}
+  \item Les agents logs, système et sécurité écrivent leurs preuves.
+  \item Le diagnostic construit une requête. Chroma renvoie jusqu'à trois tickets.
+  Chaque ligne porte le numéro, le symptôme et le code de clôture.
+  \item Si Ollama répond, \code{qwen2.5:7b} rédige la décision, température 0,1,
+  dans un format fixe. Sinon le repli local écrit les mêmes champs.
+  \item Le plan est mis en phrases françaises, puis complété si une famille
+  ouverte n'a pas sa phrase.
+  \item Si l'accord est requis et que l'accord automatique est coupé, le graphe
+  s'interrompt.
+  \item Après accord, chaque phrase écrit un fichier, ou une note si elle ne change rien.
+  \item La vérification relit les fichiers. En cas d'échec, avant le troisième tour,
+  l'observation recommence.
+\end{enumerate}
+
+Trois démonstrations couvrent ce parcours : le scénario avec Ollama,
+le même scénario sans Ollama, puis un refus humain sur un risque \code{HIGH}.
+
+\section{Écran, scénario serveur web lent}
+
+Le lancement montré ici est \textbf{Serveur Web Lent}, Ollama activé,
+accord automatique coupé. Le risque écrit est MEDIUM. L'action n'a donc
+pas demandé d'accord. L'incident s'est terminé Résolu : Oui, en 1 tour sur 3.
+La source du diagnostic est \code{qwen2.5:7b}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{rapport-resultat-haut.png}
+\caption{Fin du scénario serveur web lent. Les six agents sont Terminé.
+Le risque est MEDIUM, en ambre. Résolu est Oui, en vert.
+Le diagnostic cite les erreurs 500/503 et le CPU au-dessus de 85\,\%.
+Le plan a deux phrases : redémarrer Apache, puis baisser la charge du
+processeur. À droite, trois tickets ServiceNow, chacun avec son numéro,
+l'état Closed, le symptôme, la priorité et l'impact.}
+\end{figure}
+
+Les cartes des agents ne montrent que le début des preuves. Le détail
+complet est plus bas, dans \textbf{Preuves des trois agents}.
+Sur ce scénario, la sécurité dit qu'aucun échec d'authentification n'a
+été vu. C'est le filtre du scénario web, pas une preuve qu'aucun SSH
+n'existe dans le journal Linux.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{rapport-courbes.png}
+\caption{Après la vérification. Les fichiers écrits sont
+\code{runtime/logs/apache\_status.txt},
+\code{runtime/metrics/cpu\_after.csv} et
+\code{runtime/metrics/memory\_after.csv}.
+La courbe CPU Après redescend. Le fichier culmine à 84,2\,\%.
+La mémoire Après revient vers 40. Le CSV CloudWatch d'origine n'est pas modifié.
+En bas, le modèle de délai affiche F1 0,668 contre 0,388, et accuracy
+0,681 contre 0,634, sur 3\,738 incidents de test.}
+\end{figure}
+
+\section{Écran, pause sur un risque HIGH}
+
+Le second lancement est \textbf{Incident combiné}, Ollama activé,
+accord automatique coupé. Apache, le CPU et la brute force SSH sont
+lus ensemble. Le diagnostic écrit un risque HIGH. L'agent action passe
+à Accord requis. La vérification reste en attente. Résolu reste Non.
+Aucun fichier de remédiation n'est encore écrit : la courbe Après
+n'apparaît pas.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{rapport-pause-high.png}
+\caption{Pause humaine sur l'incident combiné. Le bandeau demande
+d'approuver le plan. Le risque affiché est HIGH. Le plan a trois phrases :
+redémarrer Apache, bloquer l'adresse 150.183.249.110, baisser la charge
+du processeur. Les boutons sont Approuver l'action et Rejeter.
+Rejeter n'écrit aucun fichier.}
+\end{figure}
+
+Cette pause est le garde-fou visible. Elle dépend du risque écrit, pas
+du seul nom du scénario. Sur le serveur web lent de la capture précédente,
+le risque était MEDIUM, donc l'écran n'a pas demandé d'accord.
+
+\section{Diagnostic}
+
+La décision a quatre champs : cause, plan, risque, besoin d'accord.
+La cause est en français simple. Le plan est une liste de phrases à l'infinitif.
+
+Le repli local suit les preuves encore ouvertes.
+
+\begin{itemize}
+  \item Sécurité réelle, seule ou avec une autre panne : risque \code{HIGH}, accord requis.
+  \item Journaux, métriques, ou les deux, sans sécurité réelle : risque \code{MEDIUM}.
+  \item Aucune preuve ouverte : risque \code{LOW}, phrase de surveillance.
+\end{itemize}
+
+Ollama peut écrire un autre risque que le repli. La pause suit le risque
+effectivement écrit.
+
+Les phrases du plan restent stables, parce que la vérification les reconnaît.
+
+\begin{itemize}
+  \item « Redémarrer Apache pour effacer les erreurs 500 et 503. »
+  \item « Bloquer l'adresse \ldots, qui envoie trop de mauvais mots de passe. »
+  \item « Baisser la charge du processeur au-dessous de 85\,\%. »
+  \item « Surveiller encore cinq minutes, sans rien changer. »
+\end{itemize}
+
+Une phrase anglaise restante est réécrite en français avant l'exécution.
+Si le modèle oublie la phrase d'une famille ouverte, elle est ajoutée.
+Sans cet ajout, une saturation CPU restait non résolue quand le plan
+ne parlait que de surveillance.
+
+\section{Action, fichiers et vérification}
+
+L'action n'appelle pas le système. Après accord, elle écrit :
+
+\begin{itemize}
+  \item \code{runtime/logs/apache\_status.txt}, avec \code{status=active} ;
+  \item \code{runtime/security/blocklist.txt}, avec l'adresse des preuves ;
+  \item \code{runtime/metrics/cpu\_after.csv}, maximum ramené à 84,2\,\% ;
+  \item \code{runtime/metrics/memory\_after.csv}.
+\end{itemize}
+
+Un refus écrit \code{REJECT} et n'écrit aucun de ces fichiers.
+La vérification fige alors le compteur à 3. L'incident reste non résolu.
+
+La vérification ne relit pas le texte du plan. Elle relit les fichiers.
+Journaux ouverts : Apache actif. Sécurité ouverte : l'adresse est dans la
+liste. Métriques ouvertes : le maximum CPU est au plus 85\,\%.
+S'il manque un fichier, l'incident n'est pas résolu.
+
+Les tests espionnent \code{subprocess.run}, \code{subprocess.Popen} et
+\code{os.system} pendant une remédiation complète. Aucun appel ne contient
+\code{systemctl} ni \code{iptables}.
 
 \section{Choix techniques}
 
-LangGraph tient la boucle et la pause. Un script unique aurait mélangé
-l'affichage et la décision. Le graphe sépare les deux, et le bouton
-Approuver reprend exactement le même état.
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{@{}lXX@{}}
+\toprule
+Choix retenu & Alternative écartée & Pourquoi \\
+\midrule
+Graphe LangGraph & Un seul script & L'affichage, la décision et la pause resteraient mélangés. Approuver reprend le même état. \\
+Fichiers \code{runtime/} & Commandes système & Les commandes changeraient la machine. Les fichiers se relisent. \\
+Vecteurs \code{hash} & MiniLM, ou Ollama & Les fiches n'ont que des codes. Le mode local évite un téléchargement pendant la démo. \\
+Ollama et repli & Toujours le modèle & Sans le service local, la démo doit continuer. Le contrôle des fichiers reste le même. \\
+Régression logistique & Classe majoritaire & Toujours répondre « délai tenu » rate les retards. \\
+Pause sur \code{HIGH} & Accord lié au seul nom du scénario & Le risque écrit peut être élevé même hors SSH, si le modèle le décide. \\
+\bottomrule
+\end{tabularx}
+\caption{Choix retenus et alternatives écartées.}
+\end{table}
 
-Ollama (\code{qwen2.5:7b}) rédige la cause quand il répond.
-Sinon un repli local écrit les mêmes phrases. Les deux chemins passent
-par le même contrôle : chaque preuve encore ouverte a une action,
-même si le modèle oublie une phrase. C'est ce qui aligne la saturation
-CPU / mémoire sur l'incident combiné.
+Les versions sont figées : LangGraph 1.2.25, Streamlit 1.68.0,
+scikit-learn 1.10.0, Chroma 1.5.9.
+Le lancement prévu sur une machine vierge est \code{docker compose up --build}.
+Cette image n'a pas été construite pendant la préparation de ce rapport.
 
-Les actions ne lancent pas \code{systemctl} ni \code{iptables}.
-Ces commandes changeraient la machine. Le choix retenu écrit dans
-\code{runtime/}, et la vérification relit ces fichiers.
-Les archives publiques ne sont pas modifiées.
+\section{Modèle de délai}
 
-La recherche de tickets utilise des vecteurs locaux (\code{hash}),
-sans téléchargement. Un modèle de langue pour les vecteurs aurait été
-plus fin, et inutile pour des fiches qui ne contiennent que des codes.
+La cible est \code{made\_sla}. Une ligne est un incident clos.
+Les entrées sont la catégorie, la sous-catégorie, le symptôme, l'impact,
+l'urgence, la priorité et le contact. Le code de clôture n'entre pas :
+il n'est pas connu à l'ouverture.
+
+Le découpage est stratifié, graine 42 : 70\,\%, 15\,\%, 15\,\%.
+Les effectifs sont 17\,442, 3\,738 et 3\,738.
+Les variables sont encodées en indicatrices. Les modalités vues moins de
+10 fois sont regroupées. La régression logistique est équilibrée,
+500 itérations au plus.
+
+Le modèle de comparaison prédit toujours « respecté ».
+Le jeu complet compte 15\,803 délais tenus et 9\,115 délais manqués.
+Le fichier sauvegardé est \code{models/sla\_logreg.joblib}.
+Les scores sont dans \code{models/metrics.json}.
 
 \section{Résultats mesurés}
 
-Le critère de l'agent est visible : la carte \textbf{Résolu} passe à
-\code{oui} seulement si les fichiers ouverts correspondent aux preuves.
-Apache actif, adresse bloquée s'il y a une attaque, processeur relu
-au plus à 85\,\% (le fichier écrit culmine à 84,2\,\%).
-Les tests couvrent ce critère, le refus humain, et le cas où le plan
-oublie la phrase sur le processeur.
+\subsection{Agent}
 
-\begin{center}
+Le critère de réussite est visible sur l'écran : Résolu oui seulement si
+les fichiers correspondent aux preuves encore ouvertes.
+Le CPU écrit après correction culmine à 84,2\,\%.
+
+Le serveur web lent, avec Ollama, s'est terminé Résolu oui, risque MEDIUM,
+en 1 tour sur 3. L'incident combiné, lui, s'est arrêté avant l'action,
+avec Résolu non et risque HIGH. Les deux écrans sont dans les figures
+précédentes.
+
+Les 11 tests sont passés.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Test & Ce qu'il vérifie \\
+\midrule
+Signatures de journaux & 500, 503, manque de mémoire, panique, mot de passe refusé. \\
+Seuil CPU et dérive mémoire & Le seuil 85\,\% et la montée de la série mémoire. \\
+Recherche de tickets & Le résultat porte le symptôme et le code de clôture. \\
+Plafond de trois tours & La boucle s'arrête au troisième échec. \\
+Phrase CPU ajoutée & Un plan sans la phrase processeur écrit quand même le CSV. \\
+Une action par famille & Apache seul ne suffit pas si le CPU est encore ouvert. \\
+Graphe hors ligne & Sans Ollama, l'incident combiné écrit les trois familles et se résout. \\
+Fichiers absents & Pas d'arrêt brutal. Les preuves disent que les fichiers sont absents. \\
+Pause \code{HIGH} & Le graphe s'interrompt avant toute écriture. \\
+Refus humain & \code{REJECT} est journalisé. Aucun fichier n'est écrit. \\
+Commandes système & La remédiation n'appelle ni \code{systemctl} ni \code{iptables}. \\
+\bottomrule
+\end{tabularx}
+\caption{Les 11 tests. La commande est
+\code{python -m unittest discover -s tests -v}.}
+\end{table}
+
+\subsection{Scores du modèle}
+
+\begin{table}[H]
+\centering
 \begin{tabularx}{\linewidth}{@{}lXX@{}}
 \toprule
 Mesure & Modèle & Classe majoritaire \\
 \midrule
-F1 macro, test (3\,738) & 0,668 & 0,388 \\
+F1 macro, test & 0,668 & 0,388 \\
 Accuracy, test & 0,681 & 0,634 \\
 F1 macro, validation & 0,662 & 0,388 \\
+Accuracy, validation & 0,674 & 0,634 \\
 \bottomrule
 \end{tabularx}
-\end{center}
+\caption{Scores sur 3\,738 tickets de test et 3\,738 tickets de validation.
+Ces quatre nombres sont ceux du bloc Modèle entraîné, pour le test.}
+\end{table}
 
-La cible est \code{made_sla} sur 24\,918 incidents clos,
-découpés 70\,\% / 15\,\% / 15\,\% (17\,442, 3\,738, 3\,738).
-L'écart utile est le F1 : 0,668 contre 0,388, soit 0,280 de plus
-que répondre toujours « délai tenu ».
-Ce score est affiché sous \textbf{Modèle entraîné}, sous les courbes.
-Il ne rédige pas la cause du bloc Diagnostic.
+Sur le test, le F1 passe de 0,388 à 0,668, soit 0,280 de plus.
+L'accuracy passe de 0,634 à 0,681. L'accuracy seule serait trompeuse :
+la classe majoritaire a déjà 0,634 en répondant toujours \mbox{« respecté ».}
+
+\subsection{Erreurs du modèle}
+
+L'analyse reprend le même découpage et le modèle sauvegardé.
+Sur 3\,738 tickets de test, 1\,194 sont mal classés.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Erreur & Nombre \\
+\midrule
+Prédit « respecté », délai réellement manqué & 457 \\
+Prédit « non respecté », délai réellement tenu & 737 \\
+Erreurs sur un symptôme présent dans les deux classes & 1\,183 \\
+Symptômes présents dans les deux classes & 233 \\
+\bottomrule
+\end{tabularx}
+\caption{Erreurs du modèle de délai sur le jeu de test.}
+\end{table}
+
+Le second type d'erreur est le plus fréquent : le modèle annonce trop de
+retards. Les symptômes les plus souvent faux sont \code{Symptom 491}
+(445 erreurs) et le symptôme absent \code{?} (343 erreurs).
+Les catégories les plus touchées sont \code{Category 53} (170),
+\code{Category 26} (161) et \code{Category 46} (156).
+1\,173 erreurs ont la priorité \code{3 - Moderate}.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{@{}llX@{}}
+\toprule
+Ticket & Erreur & Profil \\
+\midrule
+\code{INC0009658} & faux délai tenu & Category 26, symptôme absent, priorité 3 \\
+\code{INC0019599} & faux délai tenu & Category 53, Symptom 491, priorité 3 \\
+\code{INC0006186} & faux délai tenu & Category 26, Symptom 491, priorité 3 \\
+\code{INC0025293} & faux délai manqué & Category 24, Symptom 491, priorité 3 \\
+\code{INC0027460} & faux délai manqué & Category 61, Symptom 491, priorité 3 \\
+\code{INC0000712} & faux délai manqué & Category 32, Symptom 4, priorité 3 \\
+\bottomrule
+\end{tabularx}
+\caption{Tickets de test mal classés. \code{Symptom 491} apparaît dans les
+deux sens d'erreur.}
+\end{table}
+
+L'hypothèse la plus solide est le chevauchement des codes.
+233 symptômes existent chez les délais tenus et chez les délais manqués.
+Le fichier n'a pas de texte libre. Deux tickets au même profil peuvent
+finir l'un dans le délai et l'autre hors délai.
+Le déséquilibre reste un second facteur : 15\,803 contre 9\,115.
+Le détail est dans \code{models/sla\_errors.json}.
 
 \section{Limites}
 
-Les journaux publics ne contiennent pas toutes les phrases du scénario :
-des extraits courts ajoutent l'erreur 500, le manque de mémoire et la panique.
-Le CSV ServiceNow est déjà anonymisé : 24\,918 lignes, 11 colonnes, des codes.
-L'écran en charge 80 pour la recherche.
-Sans Ollama, le texte vient du repli, pas du modèle.
-Trois passages maximum : au-delà, l'écran reste sur \code{non}.
+\begin{itemize}
+  \item La remédiation s'arrête aux fichiers de \code{runtime/}.
+  \item Les extraits Loghub 2k ne contiennent pas toutes les phrases du scénario.
+  Les échantillons courts ajoutent HTTP 500, HTTP 503, le manque de mémoire et la panique.
+  \item ServiceNow ne fournit pas de texte libre.
+  \item L'écran indexe 80 fiches. La ligne de commande en indexe 400 par défaut.
+  \item Sans Ollama, la cause vient du repli. Les fichiers et la vérification restent les mêmes.
+  \item Le plafond de trois tours évite une boucle sans fin. Au-delà, l'écran reste sur non.
+  \item Le score de délai ne mesure pas la cause affichée dans le diagnostic.
+  \item Aucun score L2 n'est dans le dépôt.
+  \item L'image Docker n'a pas été construite pour ce rapport.
+  \item Les commits par membre et les relectures ne sont pas produits par ce texte.
+\end{itemize}
 
-Pistes, dans l'ordre : déposer le dépôt avec les commits de chacun,
-lancer \code{docker compose up --build} sur une machine vierge,
-puis faire relire les pull requests par un autre membre.
+\section{Pistes, par priorité}
 
-\section{Forme et lancement}
+\begin{enumerate}
+  \item Confronter le livrable à la fiche de cadrage validée, puis remplir l'avenant.
+  \item Reprendre d'abord \code{Symptom 491} et le symptôme absent.
+  \item Archiver un score L2, s'il a été mesuré en séance, pour chiffrer la progression.
+  \item Construire l'image et lancer \code{docker compose up --build} sur une machine vierge.
+  \item Déposer des commits de chaque membre, relus par un autre membre.
+\end{enumerate}
 
-Une commande, depuis \code{it_incident_agent} :
+\section{Lancement}
+
+Depuis \code{it\_incident\_agent} :
 
 \begin{center}
 \code{docker compose up --build}
 \end{center}
 
 \noindent
-Puis \code{http://localhost:8501}.
-Sans Docker : \code{pip install -r requirements.txt} puis
-\code{streamlit run app.py}.
-Les versions du fichier \code{requirements.txt} sont figées.
-Les tests partent avec \code{python -m unittest discover -s tests -v}.
+L'écran est alors sur \code{http://localhost:8501}.
+Si Ollama tourne, le conteneur l'atteint par \code{host.docker.internal:11434}.
+Sinon le diagnostic passe au repli local.
+
+Sans Docker : \code{pip install -r requirements.txt}, puis \code{streamlit run app.py}.
+
+Tests : \code{python -m unittest discover -s tests -v}.
+
+Entraînement : \code{python -m src.training.train\_sla}.
+
+Analyse des erreurs : \code{python -m src.training.analyze\_sla\_errors}.
+
+\section{Sources}
+
+\begin{itemize}
+  \item Journaux Linux et Apache. Loghub, extraits \code{Linux\_2k.log} et
+  \code{Apache\_2k.log}. Jieming Zhu, Shilin He, Pinjia He, Jinyang Liu,
+  Michael R. Lyu. \emph{Loghub: A Large Collection of System Log Datasets
+  for AI-driven Log Analytics}. ISSRE, 2023.
+  \item Séries de machines. Numenta Anomaly Benchmark, dossier \code{realAWSCloudwatch}.
+  \item Tickets. Journal d'incidents ServiceNow, dépôt UCI,
+  \code{incident\_event\_log.csv}, réduit aux incidents clos et aux 11 colonnes du code.
+  \item Scores et erreurs. \code{models/metrics.json} et \code{models/sla\_errors.json}.
+  \item Captures. Écran \textbf{Monitor d'incidents}, lancements du 17 décembre 2026 :
+  serveur web lent résolu, puis incident combiné arrêté sur le risque HIGH.
+\end{itemize}
 
 \end{document}

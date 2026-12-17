@@ -22,14 +22,20 @@ def data_root() -> Path:
     return PROJECT_ROOT / "data"
 
 
+def _fallback_allowed() -> bool:
+    """Le repli vers ``../dataset`` ne s'applique pas si un dossier de données est imposé."""
+    return not os.environ.get("AIOPS_DATA_DIR")
+
+
 def resolve_dataset_dir(name: str) -> Path:
     """Retourne ``data/<name>`` s'il existe, sinon ``dataset/<name>``."""
     primary = data_root() / name
     if primary.exists():
         return primary
-    fallback = WORKSPACE_ROOT / "dataset" / name
-    if fallback.exists():
-        return fallback
+    if _fallback_allowed():
+        fallback = WORKSPACE_ROOT / "dataset" / name
+        if fallback.exists():
+            return fallback
     return primary
 
 
@@ -38,7 +44,8 @@ def incident_csv_path() -> Path:
     primary = data_root() / "incident_event_log.csv"
     if primary.exists():
         return primary
-    fallback = WORKSPACE_ROOT / "dataset" / "incident_event_log.csv"
-    if fallback.exists():
-        return fallback
+    if _fallback_allowed():
+        fallback = WORKSPACE_ROOT / "dataset" / "incident_event_log.csv"
+        if fallback.exists():
+            return fallback
     return primary

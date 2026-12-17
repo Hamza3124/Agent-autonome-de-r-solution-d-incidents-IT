@@ -9,7 +9,9 @@ après les fichiers écrits dans ``runtime/``.
 
 from __future__ import annotations
 
+import html
 import os
+import re
 import uuid
 from pathlib import Path
 from typing import Any
@@ -63,6 +65,263 @@ SCENARIOS: dict[str, dict[str, str]] = {
         ),
     },
 }
+
+_MOTION_CSS = """
+<style>
+@keyframes aiops-drift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(7vw, 5vh, 0) scale(1.14); }
+}
+@keyframes aiops-glow {
+  0%, 100% { box-shadow: 0 0 0 rgba(94, 92, 230, 0); }
+  50% { box-shadow: 0 0 36px rgba(94, 92, 230, 0.38); }
+}
+@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap");
+body { background: var(--aiops-bg) !important; }
+.stApp { background: transparent !important; }
+.aiops-log {
+  font-family: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+  line-height: 1.5;
+  font-size: 12.5px;
+  color: var(--aiops-text);
+  margin: 0 0 0.35rem;
+  word-break: break-word;
+}
+.aiops-log .crit { color: var(--aiops-crit); }
+.aiops-log .warn { color: var(--aiops-warn); }
+.aiops-log .ok { color: var(--aiops-ok); }
+.aiops-kpi {
+  font-size: 1.55rem;
+  font-weight: 650;
+  line-height: 1.2;
+  margin: 0.15rem 0 0;
+}
+.aiops-badge {
+  display: inline-block;
+  font-family: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--aiops-line);
+  background: var(--aiops-chip);
+  color: var(--aiops-text);
+}
+.aiops-ticket {
+  border: 1px solid var(--aiops-line);
+  border-radius: 0.7rem;
+  padding: 0.55rem 0.7rem;
+  margin: 0 0 0.55rem;
+  background: var(--aiops-chip);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+}
+.aiops-ticket-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+.aiops-tag {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--aiops-muted);
+  border: 1px solid var(--aiops-line);
+  border-radius: 999px;
+  padding: 0.05rem 0.45rem;
+}
+body::before,
+body::after,
+.stApp::before {
+  content: "";
+  position: fixed;
+  width: 46vw;
+  height: 46vw;
+  border-radius: 50%;
+  filter: blur(88px);
+  opacity: var(--aiops-orb);
+  pointer-events: none;
+  z-index: 0;
+  animation: aiops-drift 18s ease-in-out infinite alternate;
+}
+body::before { background: #5e5ce6; top: -18vw; left: -12vw; }
+body::after { background: #0f9d8a; right: -16vw; top: 16vh; animation-duration: 24s; }
+.stApp::before {
+  background: #d6409f;
+  left: 26vw;
+  bottom: -22vw;
+  animation-duration: 21s;
+  animation-delay: -5s;
+}
+[class*="st-key-board-"] [data-testid="stHorizontalBlock"] {
+  align-items: stretch;
+}
+[class*="st-key-agent-"],
+.st-key-panel-cpu,
+.st-key-panel-memory,
+.st-key-panel-diag,
+.st-key-panel-history,
+.st-key-panel-model,
+[class*="st-key-kpi-"] {
+  border: 1px solid var(--aiops-line) !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+  background: var(--aiops-card);
+  height: 100%;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+[class*="st-key-agentlog-"] {
+  max-height: 132px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+[class*="st-key-agentlog-"]::-webkit-scrollbar { width: 6px; }
+[class*="st-key-agentlog-"]::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.38);
+  border-radius: 99px;
+}
+[class*="st-key-stepper-"] [data-testid="stMarkdownContainer"] span,
+[class*="st-key-stepper-"] span {
+  border: 1px solid var(--aiops-step) !important;
+  background: var(--aiops-step-bg) !important;
+  color: var(--aiops-text) !important;
+}
+.st-key-help-launch { margin-top: 1.35rem; padding-top: 0.25rem; }
+.st-key-panel-diag [data-testid="stHorizontalBlock"] { align-items: center; }
+[class*="st-key-agent-"]:hover,
+.st-key-panel-cpu:hover,
+.st-key-panel-memory:hover,
+.st-key-panel-diag:hover,
+.st-key-panel-history:hover,
+.st-key-panel-model:hover { transform: translateY(-4px); }
+[class*="st-key-agent-"][class*="-running"],
+[class*="st-key-agent-"][class*="-approval"] {
+  animation: aiops-glow 2.2s ease-in-out infinite;
+}
+.st-key-launch button,
+.st-key-approve button,
+.st-key-reject button {
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+.st-key-launch button:hover,
+.st-key-approve button:hover,
+.st-key-reject button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(94, 92, 230, 0.4);
+}
+@media (prefers-reduced-motion: reduce) {
+  body::before,
+  body::after,
+  .stApp::before,
+  [class*="st-key-agent-"],
+  .st-key-launch button,
+  .st-key-approve button,
+  .st-key-reject button,
+  .st-key-panel-cpu,
+  .st-key-panel-memory,
+  .st-key-panel-diag,
+  .st-key-panel-history,
+  .st-key-panel-model {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+</style>
+"""
+
+
+def _install_motion() -> None:
+    """Fond lumineux et cartes animées. Le mouvement s'arrête si le système le demande."""
+    theme = "dark"
+    try:
+        theme = st.context.theme.type or "dark"
+    except Exception:
+        theme = "dark"
+    dark = theme != "light"
+    tokens = {
+        "bg": "#0B0C11" if dark else "#FFFFFF",
+        "orb": "0.16" if dark else "0.09",
+        "text": "#E9E9F1" if dark else "#14151C",
+        "muted": "#A1A1B5" if dark else "#5A5B6B",
+        "card": "#12131A" if dark else "#FFFFFF",
+        "chip": "rgba(255, 255, 255, 0.04)" if dark else "#F4F4F8",
+        "line": "rgba(255, 255, 255, 0.08)" if dark else "rgba(20, 21, 28, 0.12)",
+        "step": "rgba(255, 255, 255, 0.34)" if dark else "rgba(20, 21, 28, 0.28)",
+        "step_bg": "#1C1E2A" if dark else "#EEF0FF",
+        "crit": "#F87171" if dark else "#B91C1C",
+        "warn": "#FBBF24" if dark else "#B45309",
+        "ok": "#34D399" if dark else "#047857",
+    }
+    css_vars = "; ".join(
+        f"--aiops-{name.replace('_', '-')}: {value}" for name, value in tokens.items()
+    )
+    st.html(f"<style>:root {{ {css_vars}; }}</style>{_MOTION_CSS}")
+
+
+_CRITICAL = (
+    (re.compile(r"Out of memory", re.IGNORECASE), "crit"),
+    (re.compile(r"kernel panic", re.IGNORECASE), "crit"),
+    (re.compile(r"\bERROR\b", re.IGNORECASE), "crit"),
+    (re.compile(r"CPU critique", re.IGNORECASE), "warn"),
+    (re.compile(r"99\.9\s*%"), "warn"),
+)
+_OK_WORDS = re.compile(r"\b(active|nominal|Terminé)\b", re.IGNORECASE)
+_TICKET = re.compile(
+    r"^(?P<number>\S+)\s*\|\s*u_symptom=(?P<symptom>.*?)\s*\|\s*"
+    r"close_code=(?P<code>.*?)\s*\|\s*(?P<doc>.*)$"
+)
+_FIELD = re.compile(
+    r"(État|Priorité|Impact|Symptôme)\s+([^.]*)\."
+)
+
+
+def _log_html(text: str) -> str:
+    """Ligne de preuve en police fixe, avec les mots critiques colorés."""
+    escaped = html.escape(text)
+    marks: list[tuple[int, int, str]] = []
+    for pattern, kind in _CRITICAL:
+        for match in pattern.finditer(escaped):
+            marks.append((match.start(), match.end(), kind))
+    for match in _OK_WORDS.finditer(escaped):
+        marks.append((match.start(), match.end(), "ok"))
+    marks.sort(key=lambda item: (item[0], -(item[1] - item[0])))
+    chosen: list[tuple[int, int, str]] = []
+    cursor = 0
+    for start, end, kind in marks:
+        if start < cursor:
+            continue
+        chosen.append((start, end, kind))
+        cursor = end
+    parts: list[str] = []
+    cursor = 0
+    for start, end, kind in chosen:
+        parts.append(escaped[cursor:start])
+        parts.append(f'<span class="{kind}">{escaped[start:end]}</span>')
+        cursor = end
+    parts.append(escaped[cursor:])
+    return f'<p class="aiops-log">{"".join(parts)}</p>'
+
+
+def _ticket_card(line: str) -> str:
+    """Mini-carte d'un ticket ServiceNow. Le texte brut reste si le format change."""
+    match = _TICKET.match(line.strip())
+    if not match:
+        return f'<div class="aiops-ticket">{_log_html(line)}</div>'
+    fields = {name: value.strip() for name, value in _FIELD.findall(match.group("doc"))}
+    state = fields.get("État") or "—"
+    tags = [
+        f"Symptôme {html.escape(fields.get('Symptôme') or match.group('symptom'))}",
+        f"Priorité {html.escape(fields.get('Priorité') or '—')}",
+        f"Impact {html.escape(fields.get('Impact') or '—')}",
+        f"Clôture {html.escape(match.group('code'))}",
+    ]
+    chips = "".join(f'<span class="aiops-tag">{tag}</span>' for tag in tags)
+    return (
+        '<div class="aiops-ticket"><div class="aiops-ticket-row">'
+        f'<span class="aiops-badge">{html.escape(match.group("number"))}</span>'
+        f'<span class="aiops-tag">{html.escape(state)}</span>'
+        f"{chips}</div></div>"
+    )
+
 
 _STATUS_BADGE = {
     "pending": ("En attente", "gray", ":material/schedule:"),
@@ -179,27 +438,36 @@ def _run_until_pause(pending: Any, board: Any) -> None:
 
 def _draw_board(board: Any) -> None:
     cards = st.session_state.cards
+    # Le tableau est redessiné à chaque événement. Les clés doivent rester uniques.
+    st.session_state.board_draw = int(st.session_state.get("board_draw", 0)) + 1
+    draw = st.session_state.board_draw
     with board.container():
-        _draw_stepper(cards)
-        columns = st.columns(3, vertical_alignment="top")
-        for index, (key, title, _phase, icon) in enumerate(AGENTS):
-            card = cards[key]
-            label, color, badge_icon = _STATUS_BADGE.get(
-                card["status"], (card["status"], "gray", ":material/schedule:")
-            )
-            with columns[index % 3]:
-                with st.container(border=True, height="stretch"):
-                    st.markdown(f"{icon} **{title}**")
-                    st.badge(label, icon=badge_icon, color=color)
-                    detail = card.get("detail") or []
-                    if detail:
-                        for line in detail[:3]:
-                            st.caption(line)
-                    else:
-                        st.caption("En attente de preuves.")
+        with st.container(key=f"board-{draw}"):
+            _draw_stepper(cards, draw)
+            columns = st.columns(3, vertical_alignment="top")
+            for index, (key, title, _phase, icon) in enumerate(AGENTS):
+                card = cards[key]
+                label, color, badge_icon = _STATUS_BADGE.get(
+                    card["status"], (card["status"], "gray", ":material/schedule:")
+                )
+                with columns[index % 3]:
+                    with st.container(
+                        border=True,
+                        height="stretch",
+                        key=f"agent-{key}-{card['status']}-{draw}",
+                    ):
+                        st.markdown(f"{icon} **{title}**")
+                        st.badge(label, icon=badge_icon, color=color)
+                        detail = card.get("detail") or []
+                        with st.container(border=False, key=f"agentlog-{key}-{draw}"):
+                            if detail:
+                                for line in detail:
+                                    st.html(_log_html(line))
+                            else:
+                                st.caption("En attente de preuves.")
 
 
-def _draw_stepper(cards: dict[str, dict[str, Any]]) -> None:
+def _draw_stepper(cards: dict[str, dict[str, Any]], draw: int) -> None:
     investigation_done = all(cards[key]["status"] == "done" for key in ("logs", "system", "security"))
     diagnosed = cards["reasoning"]["status"] == "done"
     acted = cards["action"]["status"] in {"done", "rejected"}
@@ -210,7 +478,7 @@ def _draw_stepper(cards: dict[str, dict[str, Any]]) -> None:
         ("Action", acted or cards["action"]["status"] in {"running", "approval"}),
         ("Vérifié", verified),
     ]
-    with st.container(horizontal=True, gap="small"):
+    with st.container(horizontal=True, gap="small", key=f"stepper-{draw}"):
         for name, active in stages:
             st.badge(
                 name,
@@ -272,7 +540,7 @@ def _draw_metrics(resolved: bool, scenario: str) -> None:
     recover_resources = scenario != "ssh"
     left, right = st.columns(2)
     with left:
-        with st.container(border=True, height="stretch"):
+        with st.container(border=True, height="stretch", key="panel-cpu"):
             st.markdown("**CPU**")
             if cpu.empty:
                 st.info("Aucune série CPU disponible.", icon=":material/info:")
@@ -313,7 +581,7 @@ def _draw_metrics(resolved: bool, scenario: str) -> None:
                         "La courbe « Après » apparaît quand le CSV de runtime/ est écrit."
                     )
     with right:
-        with st.container(border=True, height="stretch"):
+        with st.container(border=True, height="stretch", key="panel-memory"):
             st.markdown("**Mémoire**")
             if memory.empty:
                 st.info("Aucune série mémoire disponible.", icon=":material/info:")
@@ -383,68 +651,92 @@ def _draw_report() -> None:
     if not values or not values.get("root_cause"):
         return
     logs = list(values.get("action_logs") or [])
-    risk = values.get("risk_level") or "—"
-    resolved = "oui" if values.get("is_resolved") else "non"
+    risk = str(values.get("risk_level") or "—")
+    resolved = bool(values.get("is_resolved"))
     source = _diagnosis_source(logs)
+    risk_color = {
+        "LOW": "#10b981",
+        "MEDIUM": "#f59e0b",
+        "HIGH": "#ef4444",
+        "CRITICAL": "#ef4444",
+    }.get(risk.upper(), "#e9e9f1")
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Risque", risk, border=True, icon=":material/warning:")
-    c2.metric("Itération", f"{values.get('iteration_count', 0)} / 3", border=True, icon=":material/refresh:")
-    c3.metric("Résolu", resolved, border=True, icon=":material/task_alt:")
-    c4.metric(
-        "Diagnostic",
-        "qwen2.5:7b" if source.startswith("qwen") else "repli local",
-        border=True,
-        icon=":material/psychology:",
-    )
+    with c1:
+        with st.container(border=True, key="kpi-risk"):
+            st.caption("Risque")
+            st.html(f'<p class="aiops-kpi" style="color:{risk_color}">{html.escape(risk)}</p>')
+    with c2:
+        with st.container(border=True, key="kpi-iter"):
+            st.caption("Itération")
+            st.html(
+                f'<p class="aiops-kpi">{html.escape(str(values.get("iteration_count", 0)))} / 3</p>'
+            )
+    with c3:
+        with st.container(border=True, key="kpi-resolved"):
+            st.caption("Résolu")
+            word = "Oui" if resolved else "Non"
+            color = "#10b981" if resolved else "#ef4444"
+            st.html(f'<p class="aiops-kpi" style="color:{color}">{word}</p>')
+    with c4:
+        with st.container(border=True, key="kpi-model"):
+            st.caption("Diagnostic")
+            model = "qwen2.5:7b" if source.startswith("qwen") else "repli local"
+            st.html(f'<span class="aiops-badge">{html.escape(model)}</span>')
 
     left, right = st.columns(2)
     with left:
-        with st.container(border=True, height="stretch"):
-            st.subheader("Diagnostic", icon=":material/troubleshoot:")
+        with st.container(border=True, height="stretch", key="panel-diag"):
+            title_col, source_col = st.columns([2, 3], vertical_alignment="center")
+            title_col.subheader("Diagnostic", icon=":material/troubleshoot:")
+            source_col.markdown(f":violet-badge[Source : {source}]")
             st.write(values.get("root_cause") or "")
-            st.caption(f"Source : {source}")
             plan = values.get("resolution_plan") or []
             if plan:
                 st.markdown("**Plan**")
-                for step in plan:
-                    st.write(f"- {step}")
+                for index, step in enumerate(plan, start=1):
+                    st.markdown(f"{index}. {step}")
     with right:
-        with st.container(border=True, height="stretch"):
+        with st.container(border=True, height="stretch", key="panel-history"):
             st.subheader("Historique ServiceNow", icon=":material/history:")
             rag = values.get("rag_context") or []
             if rag:
                 for line in rag:
-                    st.write(f"- {line}")
+                    st.html(_ticket_card(line))
             else:
                 st.write("Aucun ticket proche.")
 
     with st.expander("Preuves des trois agents", expanded=True):
         a, b, c = st.columns(3)
         with a:
-            st.markdown("**Logs**")
-            for line in values.get("logs_findings") or []:
-                st.write(line)
+            with st.container(key="proof-logs"):
+                st.markdown("**Logs**")
+                for line in values.get("logs_findings") or []:
+                    st.html(_log_html(line))
         with b:
-            st.markdown("**Métriques**")
-            for line in values.get("metrics_findings") or []:
-                st.write(line)
+            with st.container(key="proof-metrics"):
+                st.markdown("**Métriques**")
+                for line in values.get("metrics_findings") or []:
+                    st.html(_log_html(line))
         with c:
-            st.markdown("**Sécurité**")
-            for line in values.get("security_findings") or []:
-                st.write(line)
+            with st.container(key="proof-security"):
+                st.markdown("**Sécurité**")
+                for line in values.get("security_findings") or []:
+                    st.html(_log_html(line))
     files = written_files()
     if files:
         with st.expander("Fichiers écrits sur ce PC", expanded=True):
-            for path in files:
-                try:
-                    label = path.resolve().relative_to(PROJECT_ROOT).as_posix()
-                except ValueError:
-                    label = str(path)
-                st.write(label)
+            with st.container(key="written-files"):
+                for path in files:
+                    try:
+                        label = path.resolve().relative_to(PROJECT_ROOT).as_posix()
+                    except ValueError:
+                        label = str(path)
+                    st.html(_log_html(label))
     if logs:
         with st.expander("Journal d'actions", expanded=False):
-            for line in logs:
-                st.write(line)
+            with st.container(key="action-log"):
+                for line in logs:
+                    st.html(_log_html(line))
 
 
 def _draw_trained_model() -> None:
@@ -458,6 +750,11 @@ def _draw_trained_model() -> None:
     if not report:
         st.info(format_report(), icon=":material/info:")
         return
+    with st.container(key="panel-model"):
+        _draw_model_scores(report)
+
+
+def _draw_model_scores(report: dict[str, Any]) -> None:
     model = report["model"]["test"]
     baseline = report["baseline_most_frequent"]["test"]
     counts = report["counts"]
@@ -487,9 +784,17 @@ def main() -> None:
         layout="wide",
     )
     _ensure_session()
+    st.session_state.board_draw = 0
+    _install_motion()
 
-    st.title("Monitor d'incidents", icon=":material/monitor_heart:")
-    st.caption("Six agents. Pause humaine si le risque est élevé.")
+    running = st.session_state.phase == "running"
+    title = ":shimmer[Monitor d'incidents]" if running else "Monitor d'incidents"
+    st.title(title, icon=":material/monitor_heart:")
+    st.caption(
+        ":shimmer[Les agents parcourent les preuves.]"
+        if running
+        else "Six agents. Pause humaine si le risque est élevé."
+    )
 
     with st.sidebar:
         st.header("Scénario", icon=":material/crisis_alert:")
@@ -514,11 +819,15 @@ def main() -> None:
             type="primary",
             icon=":material/play_arrow:",
             width="stretch",
+            key="launch",
         )
-        st.caption(
-            "Les scénarios SSH et combiné demandent une validation. "
-            "Après accord, les fichiers sont écrits dans runtime/ sur ce PC."
-        )
+        with st.container(key="help-launch"):
+            st.caption(
+                "La validation humaine est requise dès que le risque est évalué à **HIGH**, "
+                "quel que soit le scénario. Après accord, les actions simulées sont écrites "
+                "dans `runtime/` sur ce PC (aucune commande système `systemctl` ou "
+                "`iptables` n'est exécutée)."
+            )
 
     _configure(scenario_id, use_llm, auto_approve)
     board = st.empty()
@@ -540,8 +849,14 @@ def main() -> None:
             type="primary",
             icon=":material/check:",
             width="stretch",
+            key="approve",
         )
-        rejected = reject.button("Rejeter", icon=":material/close:", width="stretch")
+        rejected = reject.button(
+            "Rejeter",
+            icon=":material/close:",
+            width="stretch",
+            key="reject",
+        )
         if approved or rejected:
             st.session_state.hitl = None
             st.session_state.phase = "running"

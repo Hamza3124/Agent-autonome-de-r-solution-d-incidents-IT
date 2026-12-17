@@ -6,6 +6,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 os.environ.setdefault("AIOPS_EMBEDDINGS", "hash")
 os.environ.setdefault("AIOPS_DISABLE_LLM", "1")
@@ -163,6 +164,164 @@ class GraphTests(unittest.TestCase):
         self.assertIn("exec[logs]", blob)
         self.assertIn("exec[security]", blob)
         self.assertIn("exec[metrics]", blob)
+
+    def test_missing_data_files_do_not_crash(self) -> None:
+        from src.agents.log_agent import collect_log_findings
+        from src.agents.security_agent import collect_security_findings
+        from src.agents.system_agent import collect_metric_findings
+        from src.utils.metrics_parser import analyze_series
+
+        previous = {
+            key: os.environ.get(key)
+            for key in (
+                "AIOPS_DATA_DIR",
+                "AIOPS_DISABLE_LLM",
+                "AIOPS_AUTO_APPROVE",
+                "AIOPS_SCENARIO",
+                "AIOPS_RUNTIME_DIR",
+                "AIOPS_CHROMA_DIR",
+            )
+        }
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                os.environ["AIOPS_DATA_DIR"] = str(root)
+                os.environ["AIOPS_DISABLE_LLM"] = "1"
+                os.environ["AIOPS_AUTO_APPROVE"] = "1"
+                os.environ["AIOPS_SCENARIO"] = "all"
+                os.environ["AIOPS_RUNTIME_DIR"] = str(root / "runtime")
+                os.environ["AIOPS_CHROMA_DIR"] = str(root / "chroma")
+                missing = root / "cpu_absent.csv"
+                self.assertEqual(analyze_series(missing), [])
+                logs = collect_log_findings({})
+                metrics = collect_metric_findings({})
+                security = collect_security_findings({})
+                self.assertIn("absents", " ".join(logs["logs_findings"]).lower())
+                self.assertIn("absents", " ".join(metrics["metrics_findings"]).lower())
+                self.assertIn("absents", " ".join(security["security_findings"]).lower())
+                graph = build_graph()
+                result = graph.invoke(
+                    new_incident("fichiers de données absents"),
+                    {"configurable": {"thread_id": "unit-missing"}},
+                )
+                self.assertTrue(result.get("root_cause"))
+        finally:
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+    def test_high_risk_pauses_before_any_action(self) -> None:
+        previous = {
+            key: os.environ.get(key)
+            for key in (
+                "AIOPS_DISABLE_LLM",
+                "AIOPS_AUTO_APPROVE",
+                "AIOPS_FORCE_HITL",
+                "AIOPS_DENY",
+                "AIOPS_SCENARIO",
+                "AIOPS_RUNTIME_DIR",
+            )
+        }
+        try:
+            os.environ["AIOPS_DISABLE_LLM"] = "1"
+            os.environ["AIOPS_FORCE_HITL"] = "1"
+            os.environ["AIOPS_SCENARIO"] = "ssh"
+            os.environ["AIOPS_RUNTIME_DIR"] = tempfile.mkdtemp(prefix="aiops-hitl-")
+            os.environ.pop("AIOPS_AUTO_APPROVE", None)
+            os.environ.pop("AIOPS_DENY", None)
+            graph = build_graph()
+            config = {"configurable": {"thread_id": "unit-high-pause"}}
+            graph.invoke(new_incident("brute force SSH"), config)
+            snapshot = graph.get_state(config)
+            self.assertTrue(snapshot.interrupts)
+            payload = snapshot.interrupts[0].value
+            self.assertEqual(payload.get("risk_level"), "HIGH")
+            runtime = Path(os.environ["AIOPS_RUNTIME_DIR"])
+            written = [path for path in runtime.rglob("*") if path.is_file()]
+            self.assertEqual(written, [])
+        finally:
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+    def test_human_rejection_writes_no_runtime_file(self) -> None:
+        from langgraph.types import Command
+
+        previous = {
+            key: os.environ.get(key)
+            for key in (
+                "AIOPS_DISABLE_LLM",
+                "AIOPS_AUTO_APPROVE",
+                "AIOPS_FORCE_HITL",
+                "AIOPS_DENY",
+                "AIOPS_SCENARIO",
+                "AIOPS_RUNTIME_DIR",
+            )
+        }
+        try:
+            os.environ["AIOPS_DISABLE_LLM"] = "1"
+            os.environ["AIOPS_FORCE_HITL"] = "1"
+            os.environ["AIOPS_SCENARIO"] = "ssh"
+            runtime = Path(tempfile.mkdtemp(prefix="aiops-deny-"))
+            os.environ["AIOPS_RUNTIME_DIR"] = str(runtime)
+            os.environ.pop("AIOPS_AUTO_APPROVE", None)
+            os.environ.pop("AIOPS_DENY", None)
+            graph = build_graph()
+            config = {"configurable": {"thread_id": "unit-reject"}}
+            graph.invoke(new_incident("brute force SSH"), config)
+            result = graph.invoke(Command(resume=False), config)
+            blob = "\n".join(result.get("action_logs") or [])
+            self.assertIn("REJECT", blob)
+            self.assertFalse(result.get("is_resolved"))
+            written = [path for path in runtime.rglob("*") if path.is_file()]
+            self.assertEqual(written, [])
+        finally:
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+    def test_remediation_never_runs_system_commands(self) -> None:
+        previous = {
+            key: os.environ.get(key)
+            for key in (
+                "AIOPS_DISABLE_LLM",
+                "AIOPS_AUTO_APPROVE",
+                "AIOPS_SCENARIO",
+                "AIOPS_RUNTIME_DIR",
+            )
+        }
+        try:
+            os.environ["AIOPS_DISABLE_LLM"] = "1"
+            os.environ["AIOPS_AUTO_APPROVE"] = "1"
+            os.environ["AIOPS_SCENARIO"] = "all"
+            os.environ["AIOPS_RUNTIME_DIR"] = tempfile.mkdtemp(prefix="aiops-cmd-")
+            graph = build_graph()
+            with (
+                patch("subprocess.run") as run,
+                patch("subprocess.Popen") as popen,
+                patch("os.system") as system,
+            ):
+                result = graph.invoke(
+                    new_incident("Apache 500, CPU élevée, SSH en échec"),
+                    {"configurable": {"thread_id": "unit-no-shell"}},
+                )
+            self.assertTrue(result.get("is_resolved"))
+            calls = [str(item) for item in run.call_args_list + popen.call_args_list + system.call_args_list]
+            blob = " ".join(calls).lower()
+            self.assertNotIn("systemctl", blob)
+            self.assertNotIn("iptables", blob)
+        finally:
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
 
 
 if __name__ == "__main__":

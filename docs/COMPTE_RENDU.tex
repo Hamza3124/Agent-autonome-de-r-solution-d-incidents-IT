@@ -1,0 +1,263 @@
+\documentclass[11pt,a4paper]{article}
+\input{entete.tex}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\title{Compte rendu\\Monitor d'incidents}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+
+\noindent
+Application locale qui traite une panne informatique de bout en bout.
+Six agents observent, décident, agissent et vérifient.
+L'écran s'appelle \textbf{Monitor d'incidents}.
+Les chiffres de ce texte sont ceux mesurés dans le projet.
+Aucun score de la semaine~2 n'a été archivé : la progression L2--L3
+ne peut donc pas être chiffrée ici.
+
+\section{Problème, périmètre et architecture}
+
+Un opérateur reçoit en même temps des erreurs de site, un processeur trop haut
+ou une série de mots de passe refusés. Il doit lire les preuves, choisir une
+cause, agir, puis contrôler le résultat. Une action trop tôt, ou une panne
+déclarée finie trop tôt, laisse l'incident ouvert.
+
+Le MVP livré couvre ce parcours. Il réunit les preuves, écrit une cause en
+français, attend un accord humain si le risque est \code{HIGH}, puis simule
+la remédiation en écrivant des fichiers dans \code{runtime/}.
+\code{systemctl} et \code{iptables} ne sont pas lancés.
+La vérification relit uniquement ces fichiers.
+Les archives publiques ne sont pas modifiées.
+
+La fiche de cadrage validée reste la référence.
+L'écart déjà visible dans le livrable est ce périmètre simulé :
+la machine Windows n'est pas réparée.
+Les autres écarts, s'il y en a, doivent être confrontés à cette fiche.
+Avenant validé par l'enseignant : emplacement réservé.
+Date, nom, et phrase d'accord sur la remédiation simulée,
+à reporter ici après validation.
+
+Le groupe compte trois étudiants.
+Le composant supplémentaire retenu est le modèle de délai ServiceNow.
+Il prédit, sur d'anciens tickets, si le SLA a été tenu.
+Il ne rédige pas la cause de la panne en cours.
+
+\subsection{Parcours d'une requête}
+
+Un clic sur \textbf{Lancer l'investigation} fixe le scénario, puis le graphe
+suit toujours le même chemin.
+Quatre scénarios filtrent les preuves : serveur web lent, attaque SSH,
+saturation CPU / mémoire, incident combiné.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, align=center, inner sep=5pt, font=\small},
+  arr/.style={-{Stealth}, thick}
+]
+  \node[box] (ecran) {Écran\\Lancer};
+  \node[box, right=0.45cm of ecran] (obs) {Observer\\logs, CPU, SSH};
+  \node[box, right=0.45cm of obs] (dec) {Décider\\cause et plan};
+  \node[box, below=0.65cm of dec] (agir) {Agir\\accord si HIGH};
+  \node[box, left=0.45cm of agir] (verif) {Vérifier\\runtime/};
+  \draw[arr] (ecran) -- (obs);
+  \draw[arr] (obs) -- (dec);
+  \draw[arr] (dec) -- (agir);
+  \draw[arr] (agir) -- (verif);
+  \draw[arr] (verif.north) -- ++(0,0.28) -| node[pos=0.25, above, font=\scriptsize] {non résolu, moins de 3 tours} (obs.south);
+\end{tikzpicture}
+\caption{Parcours d'un clic. La boucle revient à Observer tant que les fichiers
+ne confirment pas le travail, au plus trois fois.}
+\end{figure}
+
+\begin{enumerate}
+  \item \textbf{Observer.} Les agents logs, système et sécurité lisent les preuves du scénario.
+  Si un dossier de journaux ou de métriques manque, l'agent l'écrit dans les preuves.
+  \item \textbf{Décider.} Jusqu'à trois tickets ServiceNow proches sont joints.
+  Ollama, ou le repli local, écrit la cause, le plan, le risque et le besoin d'accord.
+  \item \textbf{Agir.} Si le risque est \code{HIGH} et que l'accord automatique est coupé,
+  le graphe s'arrête. Approuver écrit les fichiers. Rejeter n'écrit rien.
+  \item \textbf{Vérifier.} Apache actif, adresse bloquée, processeur relu au plus à 85\,\%.
+  Sinon le graphe revient observer. Au troisième tour, il s'arrête.
+\end{enumerate}
+
+\section{Choix techniques}
+
+Chaque choix ci-dessous a une alternative écartée, et la raison de l'écart.
+
+\begin{table}[ht]
+\centering
+\begin{tabularx}{\linewidth}{@{}lXX@{}}
+\toprule
+Choix retenu & Alternative écartée & Pourquoi \\
+\midrule
+Graphe LangGraph & Un seul script & L'affichage, la décision et la pause resteraient mélangés. Le bouton Approuver reprend le même état. \\
+Écriture dans \code{runtime/} & \code{systemctl} et \code{iptables} & Ces commandes changeraient la machine. Les fichiers se relisent, et la démo reste reproductible. \\
+Vecteurs locaux \code{hash} & MiniLM ou embeddings Ollama & Les fiches ne contiennent que des codes. Un modèle plus lourd demanderait un téléchargement, sans texte à comprendre. \\
+Ollama \code{qwen2.5:7b}, plus un repli & Toujours le modèle, ou toujours les règles & Sans Ollama, la démo doit continuer. Les deux chemins passent le même contrôle des fichiers. \\
+Régression logistique & Classe majoritaire & Répondre toujours « délai tenu » rate les retards. Le F1 le montre mieux que l'accuracy. \\
+\bottomrule
+\end{tabularx}
+\caption{Choix techniques et alternatives écartées.}
+\end{table}
+
+Le plan du modèle est complété si une phrase manque.
+Sans cette reprise, une saturation CPU restait non résolue alors que
+l'incident combiné, lui, se terminait.
+La régression logistique utilise les champs connus à l'ouverture :
+catégorie, sous-catégorie, symptôme, impact, urgence, priorité, contact.
+Le code de clôture n'entre pas dans le modèle.
+
+\section{Résultats mesurés}
+
+Cette section porte le tiers de la note du compte rendu.
+Deux mesures existent : le comportement de l'agent, et le modèle de délai.
+
+\subsection{Critère de l'agent}
+
+La carte \textbf{Résolu} passe à oui seulement si les fichiers ouverts
+correspondent aux preuves.
+Apache actif, adresse bloquée s'il y a une attaque, processeur relu
+au plus à 85\,\%. Le fichier écrit culmine à 84,2\,\%.
+Un lancement du scénario serveur web lent, avec Ollama, s'est terminé
+Résolu oui, risque MEDIUM, en 1 tour sur 3.
+Les 11 tests automatiques sont passés.
+Ils couvrent la résolution hors ligne, le plafond de trois tours,
+la pause sur un risque \code{HIGH}, le refus humain sans écriture dans
+\code{runtime/}, l'absence d'appel à \code{systemctl} et \code{iptables},
+les fichiers de données manquants, et le cas où le plan oublie la phrase
+sur le processeur.
+
+\subsection{Modèle de délai}
+
+La cible est \code{made_sla} sur 24\,918 incidents clos,
+découpés 70\,\% / 15\,\% / 15\,\% : 17\,442, 3\,738 et 3\,738.
+La classe majoritaire répond toujours « respecté ».
+Elle sert de point de comparaison, pas de modèle retenu.
+
+\begin{table}[ht]
+\centering
+\begin{tabularx}{\linewidth}{@{}lXX@{}}
+\toprule
+Mesure & Modèle & Classe majoritaire \\
+\midrule
+F1 macro, test (3\,738) & 0,668 & 0,388 \\
+Accuracy, test & 0,681 & 0,634 \\
+F1 macro, validation (3\,738) & 0,662 & 0,388 \\
+Accuracy, validation & 0,674 & 0,634 \\
+\bottomrule
+\end{tabularx}
+\caption{Scores du modèle de délai. Le F1 macro est la mesure utile :
+la classe majoritaire ignore les délais manqués.}
+\end{table}
+
+L'écart de F1 sur le test est 0,280.
+Ce score est affiché sous \textbf{Modèle entraîné}, sous les courbes.
+Il ne rédige pas la cause du bloc Diagnostic.
+
+\subsection{Erreurs typiques}
+
+Sur les 3\,738 tickets de test, le modèle se trompe 1\,194 fois.
+457 tickets sont prédits « respecté » alors que le délai est manqué.
+737 tickets sont prédits « non respecté » alors que le délai est tenu.
+Le second cas est le plus fréquent : le modèle signale trop de retards.
+
+\begin{table}[ht]
+\centering
+\begin{tabularx}{\linewidth}{@{}llX@{}}
+\toprule
+Ticket & Erreur & Profil lu par le modèle \\
+\midrule
+\code{INC0009658} & faux délai tenu & Category 26, symptôme absent, priorité 3 \\
+\code{INC0019599} & faux délai tenu & Category 53, Symptom 491, priorité 3 \\
+\code{INC0006186} & faux délai tenu & Category 26, Symptom 491, priorité 3 \\
+\code{INC0025293} & faux délai manqué & Category 24, Symptom 491, priorité 3 \\
+\code{INC0027460} & faux délai manqué & Category 61, Symptom 491, priorité 3 \\
+\code{INC0000712} & faux délai manqué & Category 32, Symptom 4, priorité 3 \\
+\bottomrule
+\end{tabularx}
+\caption{Six tickets de test mal classés. Le même symptôme apparaît
+dans les deux sens d'erreur.}
+\end{table}
+
+Les symptômes les plus souvent faux sont \code{Symptom 491} (445 erreurs)
+et le symptôme absent \code{?} (343 erreurs).
+233 symptômes apparaissent dans les deux classes, et 1\,183 erreurs portent
+sur l'un d'eux.
+\code{Symptom 491} est prédit tantôt tenu, tantôt manqué, selon le ticket.
+Le CSV n'a pas de texte libre : un même code ne sépare pas toujours
+un délai tenu d'un délai manqué.
+Les classes restent déséquilibrées, 15\,803 contre 9\,115.
+1\,173 erreurs portent la priorité \code{3 - Moderate}, la priorité la plus
+présente dans ces faux classements.
+Le détail est dans \code{models/sla_errors.json}.
+
+Une erreur de l'agent a aussi été corrigée.
+Quand le plan oubliait la phrase du processeur, la saturation restait
+non résolue. Le plan est maintenant complété, et un test couvre ce cas.
+
+\section{Limites et regard critique}
+
+Les limites ci-dessous sont celles du livrable, pas des objectifs déjà atteints.
+
+\begin{itemize}
+  \item La remédiation s'arrête aux fichiers de \code{runtime/}.
+  \item Les journaux publics ne contiennent pas toutes les phrases du scénario.
+  Des extraits courts ajoutent l'erreur 500, le manque de mémoire et la panique.
+  \item Le CSV ServiceNow est anonymisé : 24\,918 lignes, 11 colonnes, des codes.
+  L'écran en charge 80 pour la recherche.
+  \item Sans Ollama, le texte vient du repli, pas du modèle.
+  \item Trois passages maximum. Au-delà, l'écran reste sur non.
+  \item Si les preuves sont absentes, l'agent le dit et n'invente pas une panne.
+  \item Aucun score L2 n'est dans le dépôt. La progression vers L3 n'est pas chiffrée.
+  \item L'image Docker n'a pas été construite pendant la préparation de ce texte.
+\end{itemize}
+
+Pistes, par priorité :
+
+\begin{enumerate}
+  \item Confronter le livrable à la fiche de cadrage validée, puis remplir l'avenant.
+  \item Traiter d'abord \code{Symptom 491} et le symptôme absent :
+  ce sont les deux plus gros paquets d'erreurs du modèle de délai.
+  \item Archiver un score L2, s'il a été mesuré en séance, pour chiffrer la progression.
+  \item Lancer \code{docker compose up --build} sur une machine vierge
+  et faire la démo sur cette application.
+  \item Déposer des commits de chaque membre, relus par un autre membre.
+\end{enumerate}
+
+\section{Forme, lancement et sources}
+
+Une commande, depuis \code{it_incident_agent} :
+
+\begin{center}
+\code{docker compose up --build}
+\end{center}
+
+\noindent
+Puis \code{http://localhost:8501}.
+Sans Docker : \code{pip install -r requirements.txt} puis
+\code{streamlit run app.py}.
+Les versions de \code{requirements.txt} sont figées.
+Les tests partent avec \code{python -m unittest discover -s tests -v}.
+L'analyse des erreurs part avec
+\code{python -m src.training.analyze_sla_errors}.
+
+Le jeu tient en 4,71 Mo.
+Linux et Apache fournissent chacun 2\,000 lignes.
+Les séries CloudWatch comptent 17 courbes et 67\,740 points.
+Le pic CPU observé est 99,9\,\%.
+
+\begin{itemize}
+  \item Journaux Linux et Apache : Loghub, extraits \code{Linux\_2k.log} et
+  \code{Apache\_2k.log}. Zhu, He, He, Liu, Lyu.
+  \emph{Loghub: A Large Collection of System Log Datasets for AI-driven Log Analytics}.
+  ISSRE, 2023.
+  \item Séries de machines : Numenta Anomaly Benchmark, dossier
+  \code{realAWSCloudwatch}.
+  \item Tickets : journal d'incidents ServiceNow, dépôt UCI,
+  fichier \code{incident\_event\_log.csv}, réduit aux incidents clos
+  et aux 11 colonnes utilisées par le code.
+\end{itemize}
+
+\end{document}
